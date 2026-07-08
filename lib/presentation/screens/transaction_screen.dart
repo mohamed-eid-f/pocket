@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:hive_flutter/adapters.dart';
 import 'package:pocket/core/constants/app_constants.dart';
 import 'package:pocket/data/models/transaction_model.dart';
+import 'package:pocket/logic/cubits/account_cubit.dart';
 import 'package:pocket/logic/cubits/transaction_cubit.dart';
 import 'package:pocket/presentation/widgets/custom_button.dart';
 import 'package:pocket/presentation/widgets/custom_text_form_field.dart';
@@ -11,6 +11,7 @@ import 'package:pocket/presentation/widgets/custom_text_form_field.dart';
 import '../../core/extensions.dart';
 import '../../data/models/account_model.dart';
 import '../../data/models/category_model.dart';
+import '../../logic/cubits/category_cubit.dart';
 
 class TransactionScreen extends StatefulWidget {
   const TransactionScreen({super.key});
@@ -27,21 +28,21 @@ class _TransactionScreenState extends State<TransactionScreen> {
   final TextEditingController _amountController = TextEditingController();
   final TextEditingController _descriptionController = TextEditingController();
 
-  late List<AccountModel> accounts;
-  late List<CategoryModel> categories;
+  // late List<AccountModel> accounts;
+  // late List<CategoryModel> categories;
   @override
   void initState() {
     super.initState();
-    accounts = Hive.box<AccountModel>(HiveBoxes.accountBox).values.toList();
-    categories = Hive.box<CategoryModel>(HiveBoxes.categoryBox).values.toList();
+    // accounts = Hive.box<AccountModel>(HiveBoxes.accountBox).values.toList();
+    // categories = Hive.box<CategoryModel>(HiveBoxes.categoryBox).values.toList();
     // accounts = [];
     // _amountController.text = "0.00";
-    if (accounts.isNotEmpty) {
-      selectedAccount = accounts[0];
-    }
-    if (categories.isNotEmpty) {
-      selectedCategory = categories[0];
-    }
+    // if (accounts.isNotEmpty) {
+    //   selectedAccount = accounts[0];
+    // }
+    // if (categories.isNotEmpty) {
+    //   selectedCategory = categories[0];
+    // }
   }
 
   @override
@@ -53,6 +54,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Future.delayed(Duration(seconds: 2)).then((value) {
+    //   showSnackbar(context, accounts.length.toString(), Colors.blue);
+    // });
     return Scaffold(
       backgroundColor: _isIncome ? Colors.green.shade50 : Colors.red.shade50,
       appBar: AppBar(
@@ -86,15 +90,16 @@ class _TransactionScreenState extends State<TransactionScreen> {
               ),
 
               // choice chip
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal, // التمرير أفقي
-                physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                child: accounts.isEmpty
-                    ? Text("أضف محفظة مالية قبل تسجيل مصروفات أو إيرادات")
-                    : Row(
+              BlocBuilder<AccountCubit, AccountState>(
+                builder: (context, state) {
+                  if (state is AccountsLoaded && state.accounts.isNotEmpty) {
+                    return SingleChildScrollView(
+                      scrollDirection: Axis.horizontal, // التمرير أفقي
+                      physics: const BouncingScrollPhysics(),
+                      padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                      child: Row(
                         // تحويل الـ List إلى ويدجتس
-                        children: accounts.map((AccountModel account) {
+                        children: state.accounts.map((AccountModel account) {
                           // التحقق هل هذا العنصر هو المحدد حالياً؟
                           final isSelected = selectedAccount == account;
 
@@ -134,6 +139,12 @@ class _TransactionScreenState extends State<TransactionScreen> {
                           );
                         }).toList(),
                       ),
+                    );
+                  }
+                  return Center(
+                    child: Text("أضف محفظة مالية قبل تسجيل مصروفات أو إيرادات"),
+                  );
+                },
               ),
               CustomTextFormField(
                 title: "المبلغ",
@@ -245,16 +256,17 @@ class _TransactionScreenState extends State<TransactionScreen> {
               ),
               SizedBox(height: 12.h),
 
-              // choice chip
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                child: categories.isEmpty
-                    ? Text("أضف تصنيفات قبل تسجيل مصروفات أو إيرادات")
-                    : Row(
+              // choice chip,
+              BlocBuilder<CategoryCubit, CategoryState>(
+                builder: (context, state) {
+                  if (state is CategorysLoaded && state.categorys.isNotEmpty) {
+                    return SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      physics: const BouncingScrollPhysics(),
+                      padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                      child: Row(
                         // تحويل الـ List إلى ويدجتس
-                        children: categories.map((CategoryModel category) {
+                        children: state.categorys.map((CategoryModel category) {
                           // التحقق هل هذا العنصر هو المحدد حالياً؟
                           final isSelected = selectedCategory == category;
 
@@ -294,6 +306,12 @@ class _TransactionScreenState extends State<TransactionScreen> {
                           );
                         }).toList(),
                       ),
+                    );
+                  }
+                  return Center(
+                    child: Text("أضف تصنيفات قبل تسجيل مصروفات أو إيرادات"),
+                  );
+                },
               ),
 
               CustomTextFormField(

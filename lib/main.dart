@@ -10,8 +10,10 @@ import 'package:pocket/presentation/screens/home_navigation_screen.dart';
 
 import 'data/models/category_model.dart';
 import 'data/repository/account_repository.dart';
+import 'data/repository/category_repository.dart';
 import 'data/repository/transaction_repository.dart';
 import 'logic/cubits/account_cubit.dart';
+import 'logic/cubits/category_cubit.dart';
 import 'logic/cubits/transaction_cubit.dart';
 
 void main() async {
@@ -46,6 +48,10 @@ class MyApp extends StatelessWidget {
         BlocProvider<TransactionCubit>(
           create: (context) =>
               TransactionCubit(TransactionRepository())..loadTransactions(),
+        ),
+        BlocProvider<CategoryCubit>(
+          create: (context) =>
+              CategoryCubit(CategoryRepository())..loadCategorys(),
         ),
       ],
 

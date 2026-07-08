@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:pocket/data/models/account_model.dart';
 
 import '../../logic/cubits/account_cubit.dart';
+import '../widgets/add_account_bottom_sheet.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key});
@@ -31,6 +32,14 @@ class DashboardScreen extends StatelessWidget {
           }
           return SizedBox();
         },
+      ),
+      floatingActionButton: FloatingActionButton(
+        heroTag: "add_acc",
+        onPressed: () => showModalBottomSheet(
+          context: context,
+          builder: (_) => const AddAccountBottomSheet(),
+        ),
+        child: const Icon(Icons.account_balance_wallet_outlined),
       ),
     );
   }

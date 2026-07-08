@@ -45,6 +45,7 @@ int differenceBetweenDates(DateTime startDate, DateTime endDate) {
 }
 
 void showSnackbar(BuildContext context, String msg, Color color) {
+  
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
       content: Text(

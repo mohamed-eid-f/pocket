@@ -9,9 +9,8 @@ import '../../logic/cubit/wallet_cubit.dart';
 class WalletsMirrorView extends StatelessWidget {
   const WalletsMirrorView({super.key});
 
-  // المعادلة الحسابية اللحظية لخصم مبالغ الصناديق النشطة من رصيد الوعاء بالثانية
-  // المعادلة الحسابية اللحظية لخصم مبالغ الصناديق النشطة من رصيد الوعاء بالثانية
-  double _calculateLiveWalletBalance(
+  // المعادلة الحسابية اللحظية لحساب قيمة المبالغ المستقطعة لصناديق وعاء معين بالثانية
+  double _calculateWalletDeductions(
     WalletModel wallet,
     List<SavingPotModel> pots,
     DateTime now,
@@ -31,11 +30,11 @@ class WalletsMirrorView extends StatelessWidget {
 
       if (elapsedSeconds > 0 && totalSeconds > 0) {
         final remainingTarget = pot.targetAmount - pot.currentAmount;
-        // حساب ما تم سحبه برمجياً حتى هذه الثانية
+        // حساب ما تم استقطاعه برمجياً حتى هذه الثانية
         totalDeducted += (elapsedSeconds * (remainingTarget / totalSeconds));
       }
     }
-    return wallet.balance - totalDeducted;
+    return totalDeducted;
   }
 
   void _showAddWalletDialog(BuildContext context) {
@@ -83,7 +82,6 @@ class WalletsMirrorView extends StatelessWidget {
                   name: name,
                   balance: balance,
                 );
-                // تحديث كيوبرت الصناديق ليتعرف على الوعاء الجديد فوراً
                 context.read<SavingPotCubit>().loadSavingPots();
                 Navigator.pop(dialogContext);
               }
@@ -99,7 +97,7 @@ class WalletsMirrorView extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('مرآة الأرصدة الحية ⏱️'),
+        title: const Text('مرآة الأرصدة والسيولة الحرة ⏱️'),
         centerTitle: true,
       ),
       floatingActionButton: FloatingActionButton.extended(
@@ -113,45 +111,93 @@ class WalletsMirrorView extends StatelessWidget {
             return const Center(child: CircularProgressIndicator());
           }
           if (state is SavingPotLoaded) {
-            // 1. حساب إجمالي الأرصدة الحية لكافة الأوعية مجتمعة بالثواني
-            double totalLiveBalance = 0.0;
+            // حسابات كارت السيولة المجمع
+            double totalRealBalance = 0.0;
+            double totalDeductions = 0.0;
+
             for (var wallet in state.wallets) {
-              totalLiveBalance += _calculateLiveWalletBalance(
+              totalRealBalance += wallet.balance;
+              totalDeductions += _calculateWalletDeductions(
                 wallet,
                 state.pots,
                 state.tickerTime,
               );
             }
+            double totalFreeBalance = totalRealBalance - totalDeductions;
 
             return Padding(
               padding: const EdgeInsets.all(16.0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // بطاقة الإجمالي العام اللحظي
+                  // كارت السيولة المجمع المحدث
                   Card(
                     color: Colors.indigo.shade900,
                     elevation: 4,
                     child: Padding(
-                      padding: const EdgeInsets.all(24.0),
+                      padding: const EdgeInsets.all(20.0),
                       child: Column(
                         children: [
                           const Text(
-                            'السيولة الإجمالية الحالية (تتحرك لحظياً)',
+                            'إجمالي السيولة المجمعة لتطبيق ميزان',
                             style: TextStyle(
                               color: Colors.white70,
-                              fontSize: 14,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
-                          const SizedBox(height: 10),
-                          Text(
-                            '${totalLiveBalance.toStringAsFixed(4)} ج.م',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 24,
-                              fontWeight: FontWeight.bold,
-                              fontFamily: 'monospace',
-                            ),
+                          const SizedBox(height: 14),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceAround,
+                            children: [
+                              Column(
+                                children: [
+                                  const Text(
+                                    'السيولة الحرة الافتراضية',
+                                    style: TextStyle(
+                                      color: Colors.tealAccent,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '${totalFreeBalance.toStringAsFixed(4)} ج.م',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.bold,
+                                      fontFamily: 'monospace',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Container(
+                                width: 1,
+                                height: 40,
+                                color: Colors.white24,
+                              ),
+                              Column(
+                                children: [
+                                  const Text(
+                                    'السيولة الحقيقية الفعلية',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '${totalRealBalance.toStringAsFixed(2)} ج.م',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.bold,
+                                      fontFamily: 'monospace',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -159,12 +205,13 @@ class WalletsMirrorView extends StatelessWidget {
                   ),
                   const SizedBox(height: 20),
                   const Text(
-                    'تفاصيل الأوعية المالية النشطة',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    'تفاصيل الأوعية المالية والالتزامات عليها',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                     textAlign: TextAlign.right,
                   ),
                   const SizedBox(height: 10),
-                  // قائمة الأوعية المنفصلة
+
+                  // قائمة تفاصيل كروت الأوعية المالية المنفصلة
                   Expanded(
                     child: state.wallets.isEmpty
                         ? const Center(
@@ -176,32 +223,88 @@ class WalletsMirrorView extends StatelessWidget {
                             itemCount: state.wallets.length,
                             itemBuilder: (context, index) {
                               final wallet = state.wallets[index];
-                              final liveBalance = _calculateLiveWalletBalance(
+                              final deductions = _calculateWalletDeductions(
                                 wallet,
                                 state.pots,
                                 state.tickerTime,
                               );
+                              final freeBalance = wallet.balance - deductions;
 
                               return Card(
-                                child: ListTile(
-                                  leading: Icon(
-                                    Icons.account_balance_wallet,
-                                    color: Colors.indigo.shade700,
-                                  ),
-                                  title: Text(
-                                    wallet.name,
-                                    textAlign: TextAlign.right,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  trailing: Text(
-                                    '${liveBalance.toStringAsFixed(4)} ج.م',
-                                    style: TextStyle(
-                                      color: Colors.red.shade700,
-                                      fontWeight: FontWeight.w600,
-                                      fontFamily: 'monospace',
-                                    ),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(14.0),
+                                  child: Column(
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Icon(
+                                            Icons.account_balance_wallet,
+                                            color: Colors.indigo.shade700,
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Text(
+                                            wallet.name,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 15,
+                                            ),
+                                          ),
+                                          const Spacer(),
+                                        ],
+                                      ),
+                                      const Divider(height: 20),
+                                      Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              const Text(
+                                                'الرصيد الحر المتاح',
+                                                style: TextStyle(
+                                                  color: Colors.green,
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                '${freeBalance.toStringAsFixed(4)} ج.م',
+                                                style: const TextStyle(
+                                                  fontFamily: 'monospace',
+                                                  fontWeight: FontWeight.bold,
+                                                  fontSize: 14,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.end,
+                                            children: [
+                                              const Text(
+                                                'الرصيد الحقيقي الفعلي',
+                                                style: TextStyle(
+                                                  color: Colors.grey,
+                                                  fontSize: 12,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                '${wallet.balance.toStringAsFixed(2)} ج.م',
+                                                style: const TextStyle(
+                                                  fontFamily: 'monospace',
+                                                  fontWeight: FontWeight.bold,
+                                                  fontSize: 14,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ],
                                   ),
                                 ),
                               );

@@ -1,42 +1,48 @@
-import 'package:hive_flutter/hive_flutter.dart';
+import 'package:hive/hive.dart';
 
 class CategoryModel extends HiveObject {
   final String id;
   final String name;
+  final String iconPath;
+  final bool isExpense;
 
-  CategoryModel({required this.id, required this.name});
-
-  factory CategoryModel.fromJson(Map<String, dynamic> json) {
-    return CategoryModel(id: json['id'], name: json['name']);
-  }
-
-  Map<String, dynamic> toJson() {
-    return {"id": id, "name": name};
-  }
-
-  CategoryModel copyWith({String? id, String? name}) {
-    return CategoryModel(id: id ?? this.id, name: name ?? this.name);
-  }
+  CategoryModel({
+    required this.id,
+    required this.name,
+    required this.iconPath,
+    required this.isExpense,
+  });
 }
 
-class CategoryAdapter extends TypeAdapter<CategoryModel> {
+class CategoryModelAdapter extends TypeAdapter<CategoryModel> {
   @override
-  final int typeId = 3;
+  final int typeId = 1;
+
   @override
   CategoryModel read(BinaryReader reader) {
-    final map = Map<String, dynamic>.from(reader.readMap());
-    CategoryModel categoryModel = CategoryModel(
-      id: map['id'],
-      name: map['name'],
+    final numOfFields = reader.readByte();
+    final fields = <int, dynamic>{
+      for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
+    };
+    return CategoryModel(
+      id: fields[0] as String,
+      name: fields[1] as String,
+      iconPath: fields[2] as String,
+      isExpense: fields[3] as bool,
     );
-
-    return categoryModel;
   }
 
   @override
   void write(BinaryWriter writer, CategoryModel obj) {
-    Map map = {'id': obj.id, 'name': obj.name};
-
-    writer.writeMap(map);
+    writer
+      ..writeByte(4)
+      ..writeByte(0)
+      ..write(obj.id)
+      ..writeByte(1)
+      ..write(obj.name)
+      ..writeByte(2)
+      ..write(obj.iconPath)
+      ..writeByte(3)
+      ..write(obj.isExpense);
   }
 }

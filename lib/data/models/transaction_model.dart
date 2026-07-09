@@ -1,92 +1,63 @@
-import 'package:hive_flutter/hive_flutter.dart';
+import 'package:hive/hive.dart';
 
 class TransactionModel extends HiveObject {
   final String id;
-  final String accountId;
-  final String note;
-  final String category;
+  final String walletId;
+  final String categoryId;
   final double amount;
-  final DateTime date;
+  final bool isExpense;
+  final DateTime dateTime;
+  final String? note;
 
   TransactionModel({
     required this.id,
-    required this.accountId,
-    required this.note,
-    required this.category,
+    required this.walletId,
+    required this.categoryId,
     required this.amount,
-    required this.date,
+    required this.isExpense,
+    required this.dateTime,
+    this.note,
   });
-
-  factory TransactionModel.fromJson(Map<String, dynamic> json) {
-    return TransactionModel(
-      id: json['id'],
-      accountId: json['accountId'],
-      note: json['note'],
-      category: json['category'],
-      amount: json['amount'],
-      date: DateTime.parse(json['date']),
-    );
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      "id": id,
-      "note": note,
-      "category": category,
-      "accountId": accountId,
-      "amount": amount,
-      "date": date.toIso8601String(),
-    };
-  }
-
-  TransactionModel copyWith({
-    String? id,
-    String? accountId,
-    String? note,
-    String? category,
-    DateTime? date,
-    double? amount,
-  }) {
-    return TransactionModel(
-      id: id ?? this.id,
-      accountId: accountId ?? this.accountId,
-      note: note ?? this.note,
-      category: category ?? this.category,
-      amount: amount ?? this.amount,
-      date: date ?? this.date,
-    );
-  }
 }
 
-class TransactionAdapter extends TypeAdapter<TransactionModel> {
+class TransactionModelAdapter extends TypeAdapter<TransactionModel> {
   @override
-  final int typeId = 1;
+  final int typeId = 2;
+
   @override
   TransactionModel read(BinaryReader reader) {
-    final map = Map<String, dynamic>.from(reader.readMap());
-    TransactionModel transactionModel = TransactionModel(
-      id: map['id'],
-      accountId: map['accountId'],
-      note: map['note'],
-      category: map['category'],
-      date: DateTime.parse(map['date']),
-      amount: map['amount'],
+    final numOfFields = reader.readByte();
+    final fields = <int, dynamic>{
+      for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
+    };
+    return TransactionModel(
+      id: fields[0] as String,
+      walletId: fields[1] as String,
+      categoryId: fields[2] as String,
+      amount: fields[3] as double,
+      isExpense: fields[4] as bool,
+      dateTime: DateTime.fromMillisecondsSinceEpoch(fields[5] as int),
+      note: fields[6] as String?,
     );
-
-    return transactionModel;
   }
 
   @override
   void write(BinaryWriter writer, TransactionModel obj) {
-    Map map = {
-      'id': obj.id,
-      'accountId': obj.accountId,
-      'note': obj.note,
-      'category': obj.category,
-      'date': obj.date.toIso8601String(),
-      'amount': obj.amount,
-    };
-
-    writer.writeMap(map);
+    writer
+      ..writeByte(7)
+      ..writeByte(0)
+      ..write(obj.id)
+      ..writeByte(1)
+      ..write(obj.walletId)
+      ..writeByte(2)
+      ..write(obj.categoryId)
+      ..writeByte(3)
+      ..write(obj.amount)
+      ..writeByte(4)
+      ..write(obj.isExpense)
+      ..writeByte(5)
+      ..write(obj.dateTime.millisecondsSinceEpoch)
+      ..writeByte(6)
+      ..write(obj.note);
   }
 }

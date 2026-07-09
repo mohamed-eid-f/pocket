@@ -1,31 +1,22 @@
-import 'package:hive_flutter/hive_flutter.dart';
+import 'package:hive/hive.dart';
+import 'package:pocket/core/constants/app_constants.dart';
 
-import '../../core/constants/app_constants.dart';
 import '../models/category_model.dart';
 
 class CategoryRepository {
-  late Box<CategoryModel> _categoryBox;
-  Future<void> _ensureBoxIsOpen() async {
-    if (Hive.isBoxOpen(HiveBoxes.categoryBox)) {
-      _categoryBox = Hive.box<CategoryModel>(HiveBoxes.categoryBox);
-    } else {
-      _categoryBox = await Hive.openBox<CategoryModel>(HiveBoxes.categoryBox);
-    }
+  final Box<CategoryModel> _box = Hive.box<CategoryModel>(
+    HiveBoxes.categoryBox,
+  );
+
+  List<CategoryModel> getCategories() {
+    return _box.values.toList();
   }
 
-  Future<List<CategoryModel>> getAllCategorys() async {
-    await _ensureBoxIsOpen();
-    List<CategoryModel> allCategorys = _categoryBox.values.toList();
-    return allCategorys;
-  }
-
-  Future<void> addOrUpdateCategory(CategoryModel cost) async {
-    await _ensureBoxIsOpen();
-    await _categoryBox.put(cost.id, cost);
+  Future<void> addCategory(CategoryModel category) async {
+    await _box.put(category.id, category);
   }
 
   Future<void> deleteCategory(String id) async {
-    await _ensureBoxIsOpen();
-    await _categoryBox.delete(id);
+    await _box.delete(id);
   }
 }

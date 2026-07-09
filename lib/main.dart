@@ -1,37 +1,61 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:hive_flutter/adapters.dart';
-import 'package:pocket/core/constants/app_constants.dart';
-import 'package:pocket/data/models/account_model.dart';
-import 'package:pocket/data/models/transaction_model.dart';
-import 'package:pocket/presentation/screens/home_navigation_screen.dart';
 
-import 'data/models/category_model.dart';
-import 'data/repository/account_repository.dart';
+import 'core/constants/app_constants.dart';
 import 'data/repository/category_repository.dart';
+import 'data/repository/saving_pot_repository.dart';
 import 'data/repository/transaction_repository.dart';
-import 'logic/cubits/account_cubit.dart';
-import 'logic/cubits/category_cubit.dart';
-import 'logic/cubits/transaction_cubit.dart';
+import 'data/repository/wallet_repository.dart';
+import 'hive_initializer.dart';
+import 'logic/cubit/category_cubit.dart';
+import 'logic/cubit/saving_pot_cubit.dart';
+import 'logic/cubit/transaction_cubit.dart';
+import 'logic/cubit/wallet_cubit.dart';
+import 'presentation/screens/home_screen.dart';
 
 void main() async {
+  // التأكد من تهيئة حزمة فلاتر قبل تشغيل قاعدة البيانات
   WidgetsFlutterBinding.ensureInitialized();
 
-  await Hive.initFlutter();
+  // تهيئة قاعدة البيانات وفتح الـ Boxes وتثبيت الـ Adapters اليدوية
+  await HiveInitializer.init();
 
-  Hive.registerAdapter(AccountAdapter()); // typeId : 0
-  Hive.registerAdapter(TransactionAdapter()); // typeId : 1
-  // Hive.registerAdapter(SavingsGoalAdapter()); // typeId : 2
-  Hive.registerAdapter(CategoryAdapter()); // typeId : 3
+  // إنشاء كائنات الـ Repositories لمرة واحدة فقط
+  final walletRepo = WalletRepository();
+  final categoryRepo = CategoryRepository();
+  final txRepo = TransactionRepository();
+  final potRepo = SavingPotRepository();
 
-  await Hive.openBox<AccountModel>(HiveBoxes.accountBox);
-  await Hive.openBox<TransactionModel>(HiveBoxes.transactionBox);
-  // await Hive.openBox<SavingsGoalModel>(HiveBoxes.savingBox);
-  await Hive.openBox<CategoryModel>(HiveBoxes.categoryBox);
-
-  runApp(const MyApp());
+  runApp(
+    MultiRepositoryProvider(
+      providers: [
+        RepositoryProvider.value(value: walletRepo),
+        RepositoryProvider.value(value: categoryRepo),
+        RepositoryProvider.value(value: txRepo),
+        RepositoryProvider.value(value: potRepo),
+      ],
+      child: MultiBlocProvider(
+        providers: [
+          // حقن الـ Cubits وبدء تحميل البيانات الافتراضية فوراً
+          BlocProvider(
+            create: (context) => WalletCubit(walletRepo)..loadWallets(),
+          ),
+          BlocProvider(
+            create: (context) => CategoryCubit(categoryRepo)..loadCategories(),
+          ),
+          BlocProvider(
+            create: (context) => TransactionCubit(txRepo, walletRepo),
+          ),
+          BlocProvider(
+            create: (context) =>
+                SavingPotCubit(potRepo, walletRepo)..loadSavingPots(),
+          ),
+        ],
+        child: const MyApp(),
+      ),
+    ),
+  );
 }
 
 class MyApp extends StatelessWidget {
@@ -39,45 +63,31 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MultiBlocProvider(
-      providers: [
-        BlocProvider<AccountCubit>(
-          create: (context) =>
-              AccountCubit(AccountRepository())..loadAccounts(),
+    return MaterialApp(
+      title: 'ميزان المالي',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: Colors.indigo,
+          primary: Colors.indigo,
+          secondary: AppColors.emerald,
         ),
-        BlocProvider<TransactionCubit>(
-          create: (context) =>
-              TransactionCubit(TransactionRepository())..loadTransactions(),
-        ),
-        BlocProvider<CategoryCubit>(
-          create: (context) =>
-              CategoryCubit(CategoryRepository())..loadCategorys(),
-        ),
-      ],
-
-      child: ScreenUtilInit(
-        designSize: const Size(360, 690),
-        minTextAdapt: true,
-        splitScreenMode: true,
-        child: MaterialApp(
-          debugShowCheckedModeBanner: false,
-          localizationsDelegates: const [
-            GlobalCupertinoLocalizations.delegate,
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-          ],
-          supportedLocales: const [
-            Locale("ar", "EG"), // OR Locale('ar', 'AE') OR Other RTL locales
-          ],
-          locale: const Locale("ar", "EG"),
-
-          title: 'Pocket',
-          theme: ThemeData(
-            colorScheme: .fromSeed(seedColor: Colors.deepPurple),
-          ),
-          home: const HomeNavigationScreen(),
+        scaffoldBackgroundColor: const Color(0xFFF8F9FA),
+        cardTheme: const CardThemeData(
+          elevation: 2,
+          margin: EdgeInsets.symmetric(vertical: 6, horizontal: 12),
         ),
       ),
+      home: const HomeScreen(),
+      // توجيه التطبيق بالكامل ليدعم اللغة العربية من اليمين إلى اليسار
+      locale: const Locale('ar', 'EG'),
+      supportedLocales: const [Locale('ar', 'EG')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
     );
   }
 }

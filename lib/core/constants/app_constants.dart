@@ -7,7 +7,7 @@ class HiveBoxes {
 
   // ثوابت أسماء الصناديق (Boxes) لقطع دابر الأخطاء الإملائية
 
-  static const String accountBox = 'account_box';
+  static const String walletBox = 'account_box';
   static const String savingBox = 'saving_box';
   static const String transactionBox = 'transaction_box';
   static const String categoryBox = 'category_box';
@@ -24,6 +24,7 @@ class AppColors {
   static const Color appBarBG = Color.fromARGB(255, 13, 161, 87);
   static const Color black70 = Color(0xFF333333);
   static const Color black24 = Color(0x3D000000);
+  static const Color emerald = Color(0x3D50C878);
 }
 
 String createId({int plus = 0}) {

@@ -1,31 +1,31 @@
-import 'package:hive_flutter/hive_flutter.dart';
+import 'package:hive/hive.dart';
+import 'package:pocket/core/constants/app_constants.dart';
 
-import '../../core/constants/app_constants.dart';
 import '../models/transaction_model.dart';
 
 class TransactionRepository {
-  late Box<TransactionModel> _transactionBox;
-  Future<void> _ensureBoxIsOpen() async {
-    if (Hive.isBoxOpen(HiveBoxes.transactionBox)) {
-      _transactionBox = Hive.box<TransactionModel>(HiveBoxes.transactionBox);
-    } else {
-      _transactionBox = await Hive.openBox<TransactionModel>(HiveBoxes.transactionBox);
-    }
+  final Box<TransactionModel> _box = Hive.box<TransactionModel>(
+    HiveBoxes.transactionBox,
+  );
+
+  List<TransactionModel> getAllTransactions() {
+    return _box.values.toList();
   }
 
-  Future<List<TransactionModel>> getAllTransactions() async {
-    await _ensureBoxIsOpen();
-    List<TransactionModel> allTransactions = _transactionBox.values.toList();
-    return allTransactions;
+  // الفلترة الحرة بين تاريخين محددين من قِبل المستخدم
+  List<TransactionModel> getTransactionsByPeriod(DateTime start, DateTime end) {
+    return _box.values.where((tx) {
+      return (tx.dateTime.isAfter(start) ||
+              tx.dateTime.isAtSameMomentAs(start)) &&
+          (tx.dateTime.isBefore(end) || tx.dateTime.isAtSameMomentAs(end));
+    }).toList();
   }
 
-  Future<void> addOrUpdateTransaction(TransactionModel cost) async {
-    await _ensureBoxIsOpen();
-    await _transactionBox.put(cost.id, cost);
+  Future<void> addTransaction(TransactionModel transaction) async {
+    await _box.put(transaction.id, transaction);
   }
 
   Future<void> deleteTransaction(String id) async {
-    await _ensureBoxIsOpen();
-    await _transactionBox.delete(id);
+    await _box.delete(id);
   }
 }

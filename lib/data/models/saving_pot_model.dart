@@ -5,7 +5,7 @@ class SavingPotModel extends HiveObject {
   final String name;
   final double targetAmount;
   double currentAmount;
-  final String sourceWalletId;
+  String sourceWalletId;
   DateTime startDate;
   DateTime endDate;
   bool isPeriodic;

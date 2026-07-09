@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../data/models/wallet_model.dart';
+import '../../data/repository/saving_pot_repository.dart';
 import '../../data/repository/wallet_repository.dart';
 
 // --- الحالات (States) ---
@@ -12,8 +13,7 @@ class WalletLoading extends WalletState {}
 
 class WalletLoaded extends WalletState {
   final List<WalletModel> wallets;
-  final double totalBalance;
-  WalletLoaded(this.wallets, this.totalBalance);
+  WalletLoaded(this.wallets);
 }
 
 class WalletError extends WalletState {
@@ -27,24 +27,18 @@ class WalletCubit extends Cubit<WalletState> {
 
   WalletCubit(this.repository) : super(WalletInitial());
 
-  // جلب كل الأوعية المالية وحساب إجمالي الأرصدة
+  // جلب كافة الأوعية المالية المخزنة في Hive
   void loadWallets() {
     emit(WalletLoading());
     try {
       final wallets = repository.getWallets();
-      double total = 0.0;
-      for (var wallet in wallets) {
-        total += wallet.balance;
-      }
-      emit(WalletLoaded(wallets, total));
+      emit(WalletLoaded(wallets));
     } catch (e) {
-      emit(
-        WalletError("حدث خطأ أثناء تحميل الأوعية المالية من قاعدة البيانات"),
-      );
+      emit(WalletError("حدث خطأ أثناء تحميل الأوعية المالية"));
     }
   }
 
-  // إنشاء وعاء مالي جديد وحفظه في Hive واكتشاف التغيير فوراً
+  // إنشاء وعاء مالي جديد
   Future<void> createWallet({
     required String name,
     required double balance,
@@ -56,19 +50,57 @@ class WalletCubit extends Cubit<WalletState> {
         balance: balance,
       );
       await repository.addWallet(newWallet);
-      loadWallets(); // إعادة تحميل الحالة لتحديث المرآة
+      loadWallets();
     } catch (e) {
       emit(WalletError("فشل إنشاء الوعاء المالي الجديد"));
     }
   }
 
-  // حذف وعاء مالي وتحديث الأرصدة الإجمالية
-  Future<void> removeWallet(String id) async {
+  // مسح وعاء مالي نهائياً من قاعدة البيانات
+  Future<void> deleteWallet(String walletId) async {
     try {
-      await repository.deleteWallet(id);
+      await repository.deleteWallet(walletId);
       loadWallets();
     } catch (e) {
-      emit(WalletError("فشل حذف الوعاء المالي"));
+      emit(WalletError("حدث خطأ أثناء حذف الوعاء المالي"));
+    }
+  }
+
+  // خيار (1): نقل الالتزامات والصناديق المرتبطة بوعاء ممسوح إلى وعاء جديد
+  Future<void> transferPotsToNewWallet({
+    required String oldWalletId,
+    required String newWalletId,
+    required SavingPotRepository potRepository,
+  }) async {
+    try {
+      final allPots = potRepository.getSavingPots();
+      final targetPots = allPots.where((p) => p.sourceWalletId == oldWalletId);
+
+      for (var pot in targetPots) {
+        pot.sourceWalletId = newWalletId;
+        await potRepository.updateSavingPot(pot);
+      }
+    } catch (e) {
+      // معالجة الخطأ بصمت أو تمريره لـ UI
+    }
+  }
+
+  // خيار (2): إيقاف الالتزامات مؤقتاً عبر فصلها عن أي وعاء نشط (وضع قيمة فارغة)
+  Future<void> pausePots({
+    required String oldWalletId,
+    required SavingPotRepository potRepository,
+  }) async {
+    try {
+      final allPots = potRepository.getSavingPots();
+      final targetPots = allPots.where((p) => p.sourceWalletId == oldWalletId);
+
+      for (var pot in targetPots) {
+        pot.sourceWalletId =
+            ''; // وسم فارغ يعني أنه موقوف مؤقتاً عن السحب من مرآة الحسابات
+        await potRepository.updateSavingPot(pot);
+      }
+    } catch (e) {
+      // معالجة الخطأ
     }
   }
 }

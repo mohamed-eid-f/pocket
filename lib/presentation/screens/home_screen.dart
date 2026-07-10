@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pocket/presentation/screens/available_purchases_view.dart';
 
 import 'financial_reports_view.dart';
 import 'saving_pots_view.dart';
@@ -20,6 +21,7 @@ class _HomeScreenState extends State<HomeScreen> {
     const WalletsMirrorView(), // 1. مرآة الأرصدة اللحظية
     const TransactionsView(), // 2. تسجيل وتتبع القيود اليومية
     const SavingPotsView(), // 3. صناديق التوفير والالتزامات الدورية
+    const AvailablePurchasesView(), // 3. صناديق التوفير والالتزامات الدورية
     const FinancialReportsView(), // 4. التقارير والفلترة الحرة بالتواريخ
   ];
 
@@ -49,8 +51,12 @@ class _HomeScreenState extends State<HomeScreen> {
             label: 'الصناديق ⏳',
           ),
           BottomNavigationBarItem(
+            icon: Icon(Icons.card_giftcard),
+            label: 'مكتمل',
+          ),
+          BottomNavigationBarItem(
             icon: Icon(Icons.pie_chart),
-            label: 'التقارير الحرة',
+            label: 'التقارير',
           ),
         ],
       ),

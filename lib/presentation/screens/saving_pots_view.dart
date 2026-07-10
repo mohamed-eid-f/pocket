@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../data/models/saving_pot_model.dart';
 import '../../logic/cubit/saving_pot_cubit.dart';
 import '../../logic/cubit/wallet_cubit.dart';
 
@@ -11,15 +12,14 @@ class SavingPotsView extends StatelessWidget {
   void _showAddPotDialog(BuildContext context) {
     final nameController = TextEditingController();
     final targetController = TextEditingController();
-    final durationController = TextEditingController(); // إدخال المدة بالأيام
+    final initialAmountController = TextEditingController();
+    final durationController = TextEditingController();
     String? selectedWalletId;
     bool isPeriodic = false;
 
     final walletState = context.read<WalletCubit>().state;
     List<dynamic> wallets = [];
-    if (walletState is WalletLoaded) {
-      wallets = walletState.wallets;
-    }
+    if (walletState is WalletLoaded) wallets = walletState.wallets;
 
     showDialog(
       context: context,
@@ -36,7 +36,7 @@ class SavingPotsView extends StatelessWidget {
                 TextField(
                   controller: nameController,
                   decoration: const InputDecoration(
-                    labelText: 'اسم الصندوق (مثل: قسط التأمين، تجديد رخصة)',
+                    labelText: 'اسم الصندوق والالتزام المالي',
                   ),
                   textDirection: TextDirection.rtl,
                 ),
@@ -49,7 +49,16 @@ class SavingPotsView extends StatelessWidget {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  textDirection: TextDirection.ltr,
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: initialAmountController,
+                  decoration: const InputDecoration(
+                    labelText: 'ابدأ بمبلغ مالي محدد (اختياري)',
+                  ),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -58,20 +67,21 @@ class SavingPotsView extends StatelessWidget {
                     labelText: 'مدة الصندوق (بالأيام)',
                   ),
                   keyboardType: TextInputType.number,
-                  textDirection: TextDirection.ltr,
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   decoration: const InputDecoration(
-                    labelText: 'الوعاء المالي المستهدف للخصم',
+                    labelText: 'الوعاء المستهدف للربط',
                   ),
                   initialValue: selectedWalletId,
-                  items: wallets.map((w) {
-                    return DropdownMenuItem<String>(
-                      value: w.id,
-                      child: Text(w.name),
-                    );
-                  }).toList(),
+                  items: wallets
+                      .map(
+                        (w) => DropdownMenuItem<String>(
+                          value: w.id,
+                          child: Text(w.name),
+                        ),
+                      )
+                      .toList(),
                   onChanged: (val) =>
                       setStateBuilder(() => selectedWalletId = val),
                 ),
@@ -94,30 +104,226 @@ class SavingPotsView extends StatelessWidget {
               onPressed: () {
                 final name = nameController.text.trim();
                 final target = double.tryParse(targetController.text) ?? 0.0;
+                final initial =
+                    double.tryParse(initialAmountController.text) ?? 0.0;
                 final days = int.tryParse(durationController.text) ?? 0;
 
                 if (name.isNotEmpty &&
                     target > 0 &&
                     days > 0 &&
                     selectedWalletId != null) {
-                  final calculatedEndDate = DateTime.now().add(
-                    Duration(days: days),
-                  );
-
                   context.read<SavingPotCubit>().createSavingPot(
                     name: name,
                     targetAmount: target,
                     sourceWalletId: selectedWalletId!,
-                    endDate: calculatedEndDate,
+                    endDate: DateTime.now().add(Duration(days: days)),
                     isPeriodic: isPeriodic,
+                    initialAmount: initial,
                   );
+                  context.read<WalletCubit>().loadWallets();
                   Navigator.pop(dialogContext);
                 }
               },
-              child: const Text('بدء الصندوق العد اللحظي'),
+              child: const Text('بدء التجميع الحركي'),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  void _showInjectDialog(
+    BuildContext context,
+    SavingPotModel pot,
+    List<dynamic> wallets,
+  ) {
+    final amountController = TextEditingController();
+    String? selectedWalletId = pot.sourceWalletId.isEmpty
+        ? null
+        : pot.sourceWalletId;
+
+    showDialog(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setStateBuilder) => AlertDialog(
+          title: const Text('ضخ شحن سريع مخصص', textAlign: TextAlign.right),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: amountController,
+                decoration: const InputDecoration(
+                  labelText: 'اكتب المبلغ المراد ضخه',
+                ),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                decoration: const InputDecoration(
+                  labelText: 'اختر المحفظة المراد الشحن منها',
+                ),
+                initialValue: selectedWalletId,
+                items: wallets
+                    .map(
+                      (w) => DropdownMenuItem<String>(
+                        value: w.id,
+                        child: Text(w.name),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (val) =>
+                    setStateBuilder(() => selectedWalletId = val),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('إلغاء'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final amount = double.tryParse(amountController.text) ?? 0.0;
+                if (amount > 0 && selectedWalletId != null) {
+                  context.read<SavingPotCubit>().injectCustomMoney(
+                    potId: pot.id,
+                    amount: amount,
+                    walletId: selectedWalletId!,
+                  );
+                  context.read<WalletCubit>().loadWallets();
+                  Navigator.pop(dialogContext);
+                }
+              },
+              child: const Text('تأكيد الضخ المالي'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showWithdrawDialog(
+    BuildContext context,
+    SavingPotModel pot,
+    List<dynamic> wallets,
+    double currentLiveAmount,
+  ) {
+    final amountController = TextEditingController();
+    String? selectedWalletId = pot.sourceWalletId.isEmpty
+        ? null
+        : pot.sourceWalletId;
+
+    showDialog(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setStateBuilder) => AlertDialog(
+          title: const Text(
+            '🎯 كسر جزئي / سحب من الصندوق',
+            textAlign: TextAlign.right,
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'إجمالي الرصيد اللحظي المتاح للكسر: ${currentLiveAmount.toStringAsFixed(4)} ج.م',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: Colors.blue,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: amountController,
+                decoration: const InputDecoration(
+                  labelText: 'المبلغ المراد سحبه بالكامل',
+                ),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                decoration: const InputDecoration(
+                  labelText: 'إيداع المبلغ المسحوب في محفظة:',
+                ),
+                initialValue: selectedWalletId,
+                items: wallets
+                    .map(
+                      (w) => DropdownMenuItem<String>(
+                        value: w.id,
+                        child: Text(w.name),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (val) =>
+                    setStateBuilder(() => selectedWalletId = val),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('إلغاء'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.orange.shade800,
+              ),
+              onPressed: () {
+                final amount = double.tryParse(amountController.text) ?? 0.0;
+                if (amount > 0 &&
+                    amount <= currentLiveAmount &&
+                    selectedWalletId != null) {
+                  context.read<SavingPotCubit>().breakOrWithdrawFromPot(
+                    potId: pot.id,
+                    withdrawAmount: amount,
+                    targetWalletId: selectedWalletId!,
+                  );
+                  context.read<WalletCubit>().loadWallets();
+                  Navigator.pop(dialogContext);
+                }
+              },
+              child: const Text(
+                'تأكيد السحب والكسر',
+                style: TextStyle(color: Colors.white),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showDeleteConfirmDialog(BuildContext context, String potId) {
+    showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('حذف الصندوق نهائياً', textAlign: TextAlign.right),
+        content: const Text(
+          'هل أنت متأكد من حذف هذا الصندوق؟ لن يتم استرجاع البيانات أو المبالغ المخصومة تلقائياً.',
+          textAlign: TextAlign.right,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('إلغاء'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () {
+              context.read<SavingPotCubit>().deleteSavingPot(potId);
+              context.read<WalletCubit>().loadWallets();
+              Navigator.pop(dialogContext);
+            },
+            child: const Text(
+              'حذف نهائي',
+              style: TextStyle(color: Colors.white),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -126,7 +332,7 @@ class SavingPotsView extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('إدارة صناديق التوفير والالتزامات'),
+        title: const Text('إدارة وصناديق الالتزامات الحية'),
         centerTitle: true,
       ),
       floatingActionButton: FloatingActionButton.extended(
@@ -142,18 +348,18 @@ class SavingPotsView extends StatelessWidget {
             return const Center(child: CircularProgressIndicator());
           }
           if (state is SavingPotLoaded) {
-            if (state.pots.isEmpty) {
+            if (state.activePots.isEmpty) {
               return const Center(
                 child: Text('لا توجد صناديق توفير نشطة حالياً.'),
               );
             }
+
             return ListView.builder(
               padding: const EdgeInsets.all(12),
-              itemCount: state.pots.length,
+              itemCount: state.activePots.length,
               itemBuilder: (context, index) {
-                final pot = state.pots[index];
+                final pot = state.activePots[index];
 
-                // حسابات التوقيت اللحظي بالثانية
                 final totalSeconds = pot.endDate
                     .difference(pot.startDate)
                     .inSeconds;
@@ -161,22 +367,12 @@ class SavingPotsView extends StatelessWidget {
                     .difference(pot.startDate)
                     .inSeconds;
 
-                double liveAmount = pot.currentAmount;
-                double progress = 0.0;
+                double liveAmount = context
+                    .read<SavingPotCubit>()
+                    .calculateLiveAmount(pot, state.tickerTime);
+                double progress = liveAmount / pot.targetAmount;
                 bool isExpired =
                     elapsedSeconds >= totalSeconds || pot.isCompleted;
-
-                if (isExpired) {
-                  liveAmount = pot.targetAmount;
-                  progress = 1.0;
-                } else if (elapsedSeconds > 0 && totalSeconds > 0) {
-                  final remainingTarget = pot.targetAmount - pot.currentAmount;
-                  // دفق الزيادة بالكسور الحية
-                  liveAmount =
-                      pot.currentAmount +
-                      (elapsedSeconds * (remainingTarget / totalSeconds));
-                  progress = liveAmount / pot.targetAmount;
-                }
 
                 return Card(
                   color: isExpired
@@ -197,23 +393,51 @@ class SavingPotsView extends StatelessWidget {
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
-                            Text(
-                              isExpired
-                                  ? '🎯 مكتمل / انتهى الوقت'
-                                  : '⏳ جاري التجميع الحركي',
-                              style: TextStyle(
-                                color: isExpired
-                                    ? AppColors.emerald.withValues(alpha: 0.8)
-                                    : Colors.orange.shade800,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13,
-                              ),
+                            PopupMenuButton<String>(
+                              icon: const Icon(Icons.more_vert),
+                              onSelected: (action) {
+                                if (action == 'inject') {
+                                  _showInjectDialog(
+                                    context,
+                                    pot,
+                                    state.wallets,
+                                  );
+                                }
+                                if (action == 'withdraw') {
+                                  _showWithdrawDialog(
+                                    context,
+                                    pot,
+                                    state.wallets,
+                                    liveAmount,
+                                  );
+                                }
+                                if (action == 'delete') {
+                                  _showDeleteConfirmDialog(context, pot.id);
+                                }
+                              },
+                              itemBuilder: (context) => [
+                                const PopupMenuItem(
+                                  value: 'inject',
+                                  child: Text('ضخ شحن سريع مخصص ⚡'),
+                                ),
+                                const PopupMenuItem(
+                                  value: 'withdraw',
+                                  child: Text('كسر جزئي / سحب رصيد 🎯'),
+                                ),
+                                const PopupMenuItem(
+                                  value: 'delete',
+                                  child: Text(
+                                    'حذف الصندوق نهائياً ❌',
+                                    style: TextStyle(color: Colors.red),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 6),
                         Text(
-                          'الموفر حتى الآن: ${liveAmount.toStringAsFixed(4)} ج.م',
+                          'الموفر حالياً: ${liveAmount.toStringAsFixed(4)} ج.م',
                           style: const TextStyle(
                             fontFamily: 'monospace',
                             fontWeight: FontWeight.w600,
@@ -227,15 +451,7 @@ class SavingPotsView extends StatelessWidget {
                           backgroundColor: Colors.grey.shade200,
                         ),
                         const SizedBox(height: 12),
-
-                        // لوحة التحكم التفاعلية بناءً على حالة الصندوق الزمنية
                         if (isExpired) ...[
-                          const Text(
-                            'وصل الصندوق لنهايته الزمنية المقدرة، يرجى اختيار قيد التسوية الجديد:',
-                            style: TextStyle(fontSize: 12, color: Colors.grey),
-                            textAlign: TextAlign.right,
-                          ),
-                          const SizedBox(height: 8),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceAround,
                             children: [
@@ -253,9 +469,7 @@ class SavingPotsView extends StatelessWidget {
                                   backgroundColor: Colors.blue,
                                   foregroundColor: Colors.white,
                                 ),
-                                child: const Text(
-                                  'تجديد الدورة (التزام متكرر)',
-                                ),
+                                child: const Text('تجديد الدورة التكرارية'),
                               ),
                               OutlinedButton(
                                 onPressed: () {
@@ -267,7 +481,7 @@ class SavingPotsView extends StatelessWidget {
                                       );
                                   context.read<WalletCubit>().loadWallets();
                                 },
-                                child: const Text('إغلاق نهائي وتثبيت الخصم'),
+                                child: const Text('إغلاق وتثبيت الخصم'),
                               ),
                             ],
                           ),
@@ -275,19 +489,11 @@ class SavingPotsView extends StatelessWidget {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              TextButton.icon(
-                                onPressed: () {
-                                  context
-                                      .read<SavingPotCubit>()
-                                      .injectMoneyDirectly(pot.id, 100.0);
-                                  context.read<WalletCubit>().loadWallets();
-                                },
-                                icon: const Icon(
-                                  Icons.bolt,
-                                  color: Colors.amber,
-                                ),
-                                label: const Text(
-                                  'ضخ شحن سريع يدوي (+100 ج.م)',
+                              Text(
+                                'الرصيد الأساسي بالخزينة: ${pot.currentAmount.toStringAsFixed(1)} ج.م',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.blueGrey,
                                 ),
                               ),
                               Text(

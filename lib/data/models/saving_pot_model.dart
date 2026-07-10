@@ -22,6 +22,30 @@ class SavingPotModel extends HiveObject {
     required this.isPeriodic,
     this.isCompleted = false,
   });
+
+  SavingPotModel copyWith({
+    String? id,
+    String? name,
+    double? targetAmount,
+    double? currentAmount,
+    String? sourceWalletId,
+    bool? isPeriodic,
+    bool? isCompleted,
+    DateTime? startDate,
+    DateTime? endDate,
+  }) {
+    return SavingPotModel(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      targetAmount: targetAmount ?? this.targetAmount,
+      currentAmount: currentAmount ?? this.currentAmount,
+      sourceWalletId: sourceWalletId ?? this.sourceWalletId,
+      startDate: startDate ?? this.startDate,
+      endDate: endDate ?? this.endDate,
+      isPeriodic: isPeriodic ?? this.isPeriodic,
+      isCompleted: isCompleted ?? this.isCompleted,
+    );
+  }
 }
 
 class SavingPotModelAdapter extends TypeAdapter<SavingPotModel> {

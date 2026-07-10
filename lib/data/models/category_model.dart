@@ -12,6 +12,8 @@ class CategoryModel extends HiveObject {
     required this.iconPath,
     required this.isExpense,
   });
+
+  
 }
 
 class CategoryModelAdapter extends TypeAdapter<CategoryModel> {

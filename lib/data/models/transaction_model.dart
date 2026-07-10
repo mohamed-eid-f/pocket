@@ -18,6 +18,26 @@ class TransactionModel extends HiveObject {
     required this.dateTime,
     this.note,
   });
+
+  TransactionModel copyWith({
+    String? id,
+    String? walletId,
+    String? categoryId,
+    double? amount,
+    bool? isExpense,
+    DateTime? dateTime,
+    String? note,
+  }) {
+    return TransactionModel(
+      id: id ?? this.id,
+      walletId: walletId ?? this.walletId,
+      categoryId: categoryId ?? this.categoryId,
+      amount: amount ?? this.amount,
+      isExpense: isExpense ?? this.isExpense,
+      dateTime: dateTime ?? this.dateTime,
+      note: note ?? this.note,
+    );
+  }
 }
 
 class TransactionModelAdapter extends TypeAdapter<TransactionModel> {

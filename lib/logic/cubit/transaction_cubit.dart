@@ -4,7 +4,6 @@ import '../../data/models/transaction_model.dart';
 import '../../data/repository/transaction_repository.dart';
 import '../../data/repository/wallet_repository.dart';
 
-// --- الحالات (States) ---
 abstract class TransactionState {}
 
 class TransactionInitial extends TransactionState {}
@@ -23,22 +22,32 @@ class TransactionError extends TransactionState {
   TransactionError(this.message);
 }
 
-// --- الكيوبرت (Cubit) ---
 class TransactionCubit extends Cubit<TransactionState> {
-  final TransactionRepository txRepository;
+  final TransactionRepository repository;
   final WalletRepository walletRepository;
 
-  TransactionCubit(this.txRepository, this.walletRepository)
+  TransactionCubit(this.repository, this.walletRepository)
     : super(TransactionInitial());
 
-  // جلب المعاملات ملقحة بفترة زمنية محددة بحرية وحساب الإيرادات والمصروفات لها
   void loadTransactions({
     required DateTime startDate,
     required DateTime endDate,
   }) {
     emit(TransactionLoading());
     try {
-      final txs = txRepository.getTransactionsByPeriod(startDate, endDate);
+      final txs = repository
+          .getAllTransactions()
+          .where(
+            (tx) =>
+                tx.dateTime.isAfter(
+                  startDate.subtract(const Duration(seconds: 1)),
+                ) &&
+                tx.dateTime.isBefore(endDate.add(const Duration(seconds: 1))),
+          )
+          .toList();
+
+      // ترتيب الحركات تنازلياً حسب التاريخ المختار ليكون الأحدث في الأعلى دائماً
+      txs.sort((a, b) => b.dateTime.compareTo(a.dateTime));
 
       double totalIn = 0.0;
       double totalOut = 0.0;
@@ -50,22 +59,32 @@ class TransactionCubit extends Cubit<TransactionState> {
           totalIn += tx.amount;
         }
       }
+
       emit(TransactionLoaded(txs, totalIn, totalOut));
     } catch (e) {
-      emit(TransactionError("حدث خطأ أثناء تحميل سجل المعاملات المالية"));
+      emit(TransactionError("حدث خطأ أثناء تحميل القيود المالية"));
     }
   }
 
-  // تسجيل معاملة مالية جديدة وتعديل رصيد الوعاء المالي المرتبط بها فوراً في Hive
   Future<void> txAddTransaction({
     required String walletId,
     required String categoryId,
     required double amount,
     required bool isExpense,
-    String? note,
+    required String note,
+    required DateTime selectedDateTime, // دعم التاريخ والوقت المخصص
   }) async {
     try {
-      // 1. جلب الوعاء المالي المرتبط من Hive وتحديث رصيده ثابت برمجياً
+      final newTx = TransactionModel(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        walletId: walletId,
+        categoryId: categoryId,
+        amount: amount,
+        isExpense: isExpense,
+        dateTime: selectedDateTime,
+        note: note,
+      );
+
       final wallets = walletRepository.getWallets();
       final wallet = wallets.firstWhere((w) => w.id == walletId);
 
@@ -74,58 +93,87 @@ class TransactionCubit extends Cubit<TransactionState> {
       } else {
         wallet.balance += amount;
       }
-      await walletRepository.updateWallet(
-        wallet,
-      ); // حفظ التعديل الثابت في الوعاء
 
-      // 2. إنشاء المعاملة وحفظها في الـ Box المخصص لها
-      final newTx = TransactionModel(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
+      await repository.addTransaction(newTx);
+      await walletRepository.updateWallet(wallet);
+    } catch (e) {
+      emit(TransactionError("فشل تسجيل القيد المالي"));
+    }
+  }
+
+  // دالة تعديل القيد المالي وعكس الفروقات المالية بأمان على الأوعية
+  Future<void> updateTransaction({
+    required String transactionId,
+    required String walletId,
+    required String categoryId,
+    required double amount,
+    required bool isExpense,
+    required String note,
+    required DateTime selectedDateTime,
+  }) async {
+    try {
+      final txs = repository.getAllTransactions();
+      TransactionModel oldTx = txs.firstWhere((t) => t.id == transactionId);
+      final wallets = walletRepository.getWallets();
+
+      // 1. أولاً: إلغاء التأثير المالي القديم تماماً من الوعاء القديم المرتبط بالحركة
+      final oldWallet = wallets.firstWhere((w) => w.id == oldTx.walletId);
+      if (oldTx.isExpense) {
+        oldWallet.balance += oldTx.amount; // إرجاع مبلغ المصروف الملغي للمحفظة
+      } else {
+        oldWallet.balance -= oldTx.amount; // سحب مبلغ الإيراد الملغي من المحفظة
+      }
+      await walletRepository.updateWallet(oldWallet);
+
+      // 2. ثانياً: تطبيق التأثير المالي الجديد على الوعاء الجديد المختار حالياً
+      final targetWallet = wallets.firstWhere((w) => w.id == walletId);
+      if (isExpense) {
+        targetWallet.balance -= amount; // خصم المصروف الجديد
+      } else {
+        targetWallet.balance += amount; // إضافة الإيراد الجديد
+      }
+      await walletRepository.updateWallet(targetWallet);
+
+      // 3. تحديث بيانات موديل القيد وحفظ التعديلات في الـ Hive
+      oldTx = oldTx.copyWith(
         walletId: walletId,
         categoryId: categoryId,
         amount: amount,
         isExpense: isExpense,
-        dateTime: DateTime.now(),
         note: note,
+        dateTime: selectedDateTime,
       );
-      await txRepository.addTransaction(newTx);
 
-      // 3. إعادة تحميل السجل بناءً على اليوم الحالي كإجراء افتراضي بعد الحفظ
-      final now = DateTime.now();
-      final startOfToday = DateTime(now.year, now.month, now.day, 0, 0, 0);
-      final endOfToday = DateTime(now.year, now.month, now.day, 23, 59, 59);
-      loadTransactions(startDate: startOfToday, endDate: endOfToday);
+      await repository.addTransaction(oldTx);
     } catch (e) {
-      emit(TransactionError("فشل تسجيل المعاملة المالية وتعديل الأرصدة"));
+      emit(TransactionError("فشل تعديل وتحديث القيد المالي الحالي"));
     }
   }
 
-  // حذف معاملة مالية وإعادة الرصيد المقصوص للوعاء المالي
   Future<void> removeTransaction(
     String id, {
     required DateTime refreshStart,
     required DateTime refreshEnd,
   }) async {
     try {
-      final allTxs = txRepository.getAllTransactions();
-      final tx = allTxs.firstWhere((t) => t.id == id);
-
+      final txs = repository.getAllTransactions();
+      final targetTx = txs.firstWhere((t) => t.id == id);
       final wallets = walletRepository.getWallets();
-      final wallet = wallets.firstWhere((w) => w.id == tx.walletId);
+      final wallet = wallets.firstWhere((w) => w.id == targetTx.walletId);
 
-      // عكس العملية لإرجاع الحسابات كما كانت قبل القيد
-      if (tx.isExpense) {
-        wallet.balance += tx.amount;
+      // إرجاع القيمة تلقائياً للوعاء الصادر منه الحركة
+      if (targetTx.isExpense) {
+        wallet.balance += targetTx.amount;
       } else {
-        wallet.balance -= tx.amount;
+        wallet.balance -= targetTx.amount;
       }
-      await walletRepository.updateWallet(wallet);
-      await txRepository.deleteTransaction(id);
 
-      // إعادة تحميل الفترة التي كان يتصفحها المستخدم
+      await walletRepository.updateWallet(wallet);
+      await repository.deleteTransaction(id);
+
       loadTransactions(startDate: refreshStart, endDate: refreshEnd);
     } catch (e) {
-      emit(TransactionError("فشل حذف المعاملة وإعادة تسوية الرصيد"));
+      emit(TransactionError("فشل مسح القيد المالي"));
     }
   }
 }

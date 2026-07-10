@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../data/models/transaction_model.dart';
 import '../../logic/cubit/category_cubit.dart';
 import '../../logic/cubit/transaction_cubit.dart';
 import '../../logic/cubit/wallet_cubit.dart';
 
 class AddTransactionScreen extends StatefulWidget {
-  const AddTransactionScreen({super.key});
+  final TransactionModel? existingTransaction; // معامل اختياري في حال كان تعديل
+
+  const AddTransactionScreen({super.key, this.existingTransaction});
 
   @override
   State<AddTransactionScreen> createState() => _AddTransactionScreenState();
@@ -17,7 +20,24 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   final _noteController = TextEditingController();
   String? _selectedWalletId;
   String? _selectedCategoryId;
-  bool _isExpense = true; // القيمة الافتراضية هي مصروف (خرج منه)
+  bool _isExpense = true;
+  DateTime _selectedDateTime = DateTime.now(); // التاريخ والوقت المخزن للحركة
+
+  bool get _isEditMode => widget.existingTransaction != null;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_isEditMode) {
+      final tx = widget.existingTransaction!;
+      _amountController.text = tx.amount.toString();
+      _noteController.text = tx.note ?? '';
+      _selectedWalletId = tx.walletId;
+      _selectedCategoryId = tx.categoryId;
+      _isExpense = tx.isExpense;
+      _selectedDateTime = tx.dateTime;
+    }
+  }
 
   @override
   void dispose() {
@@ -26,20 +46,64 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     super.dispose();
   }
 
+  // ميكانيكية استدعاء منتقي التاريخ المخصص للتعديل أو الإدخال الجديد
+  Future<void> _pickDate() async {
+    final pickedDate = await showDatePicker(
+      context: context,
+      initialDate: _selectedDateTime,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2030),
+    );
+    if (pickedDate != null) {
+      setState(() {
+        _selectedDateTime = DateTime(
+          pickedDate.year,
+          pickedDate.month,
+          pickedDate.day,
+          _selectedDateTime.hour,
+          _selectedDateTime.minute,
+        );
+      });
+    }
+  }
+
+  // ميكانيكية استدعاء منتقي الوقت الفعلي بالدقيقة والساعة
+  Future<void> _pickTime() async {
+    final pickedTime = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_selectedDateTime),
+    );
+    if (pickedTime != null) {
+      setState(() {
+        _selectedDateTime = DateTime(
+          _selectedDateTime.year,
+          _selectedDateTime.month,
+          _selectedDateTime.day,
+          pickedTime.hour,
+          pickedTime.minute,
+        );
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final walletState = context.watch<WalletCubit>().state;
     final categoryState = context.watch<CategoryCubit>().state;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('تسجيل قيد مالي'), centerTitle: true),
+      appBar: AppBar(
+        title: Text(
+          _isEditMode ? 'تعديل وتحديث القيد المالي' : 'تسجيل قيد مالي جديد',
+        ),
+        centerTitle: true,
+      ),
       body: Padding(
         padding: const EdgeInsets.all(16.0),
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // اختيار طبيعة المعاملة: إيراد أم مصروف
               Row(
                 children: [
                   Expanded(
@@ -50,8 +114,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                       onSelected: (val) {
                         setState(() {
                           _isExpense = false;
-                          _selectedCategoryId =
-                              null; // تصفير الاختيار لتجنب تداخل التصنيفات
+                          _selectedCategoryId = null;
                         });
                       },
                     ),
@@ -73,8 +136,6 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                 ],
               ),
               const SizedBox(height: 20),
-
-              // حقل إدخال المبلغ المالي الخاص بالحركة
               TextField(
                 controller: _amountController,
                 decoration: const InputDecoration(
@@ -88,8 +149,6 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                 textDirection: TextDirection.ltr,
               ),
               const SizedBox(height: 20),
-
-              // قائمة اختيار الوعاء المالي المتأثر بالقيد (بنك، كاش، إلخ)
               if (walletState is WalletLoaded)
                 DropdownButtonFormField<String>(
                   decoration: const InputDecoration(
@@ -106,8 +165,6 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                   onChanged: (val) => setState(() => _selectedWalletId = val),
                 ),
               const SizedBox(height: 20),
-
-              // قائمة اختيار التصنيف المالي المفلترة بناءً على نوع المعاملة
               if (categoryState is CategoryLoaded)
                 DropdownButtonFormField<String>(
                   decoration: const InputDecoration(
@@ -128,7 +185,51 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                 ),
               const SizedBox(height: 20),
 
-              // حقل الملاحظات النصية الاختيارية
+              // لوحة اختيار وتغيير التاريخ والوقت التفصيلية
+              Card(
+                color: Colors.grey.shade100,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 10,
+                    horizontal: 14,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'تاريخ ووقت المعاملة المسجلة',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        textAlign: TextAlign.right,
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: _pickTime,
+                            icon: const Icon(Icons.access_time),
+                            label: Text(
+                              '${_selectedDateTime.hour.toString().padLeft(2, '0')}:${_selectedDateTime.minute.toString().padLeft(2, '0')}',
+                            ),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: _pickDate,
+                            icon: const Icon(Icons.calendar_month),
+                            label: Text(
+                              '${_selectedDateTime.year}-${_selectedDateTime.month.toString().padLeft(2, '0')}-${_selectedDateTime.day.toString().padLeft(2, '0')}',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+
               TextField(
                 controller: _noteController,
                 decoration: const InputDecoration(
@@ -137,34 +238,54 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                 ),
                 textDirection: TextDirection.rtl,
               ),
-              const SizedBox(height: 30),
-
-              // زر الحفظ النهائي وترحيل القيد وتعديل الحسابات فوراً
+              const SizedBox(height: 24),
               ElevatedButton(
-                onPressed: () {
+                onPressed: () async {
                   final amount = double.tryParse(_amountController.text) ?? 0.0;
                   if (amount > 0 &&
                       _selectedWalletId != null &&
                       _selectedCategoryId != null) {
-                    context.read<TransactionCubit>().txAddTransaction(
-                      walletId: _selectedWalletId!,
-                      categoryId: _selectedCategoryId!,
-                      amount: amount,
-                      isExpense: _isExpense,
-                      note: _noteController.text.trim(),
-                    );
+                    if (_isEditMode) {
+                      // في وضع التعديل يتم ترحيل الفروقات وحفظ التعديلات
+                      await context.read<TransactionCubit>().updateTransaction(
+                        transactionId: widget.existingTransaction!.id,
+                        walletId: _selectedWalletId!,
+                        categoryId: _selectedCategoryId!,
+                        amount: amount,
+                        isExpense: _isExpense,
+                        note: _noteController.text.trim(),
+                        selectedDateTime: _selectedDateTime,
+                      );
+                    } else {
+                      // قيد مالي جديد تماماً
+                      await context.read<TransactionCubit>().txAddTransaction(
+                        walletId: _selectedWalletId!,
+                        categoryId: _selectedCategoryId!,
+                        amount: amount,
+                        isExpense: _isExpense,
+                        note: _noteController.text.trim(),
+                        selectedDateTime: _selectedDateTime,
+                      );
+                    }
 
-                    // إجبار مرآة الأوعية على إعادة تحميل البيانات لمزامنة الحسابات الثابتة فوراً
-                    context.read<WalletCubit>().loadWallets();
-                    Navigator.pop(context);
+                    if (context.mounted) {
+                      context.read<WalletCubit>().loadWallets();
+                      Navigator.pop(context);
+                    }
                   }
                 },
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.indigo,
+                  backgroundColor: _isEditMode
+                      ? Colors.blue.shade800
+                      : Colors.indigo,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 16),
                 ),
-                child: const Text('ترحيل القيد المالي وتحديث الحسابات'),
+                child: Text(
+                  _isEditMode
+                      ? 'حفظ تعديلات الحركة المالية'
+                      : 'ترحيل القيد المالي وتحديث الحسابات',
+                ),
               ),
             ],
           ),

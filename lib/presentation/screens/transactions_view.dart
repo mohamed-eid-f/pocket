@@ -24,8 +24,6 @@ class _TransactionsViewState extends State<TransactionsView> {
     final now = DateTime.now();
     _todayStart = DateTime(now.year, now.month, now.day, 0, 0, 0);
     _todayEnd = DateTime(now.year, now.month, now.day, 23, 59, 59);
-
-    // جلب معاملات اليوم كحالة افتراضية أولية عند فتح الشاشة
     context.read<TransactionCubit>().loadTransactions(
       startDate: _todayStart,
       endDate: _todayEnd,
@@ -123,7 +121,6 @@ class _TransactionsViewState extends State<TransactionsView> {
               builder: (context) => const AddTransactionScreen(),
             ),
           ).then((_) {
-            // تحديث البيانات فور العودة للشاشة للتأكد من المزامنة
             context.read<TransactionCubit>().loadTransactions(
               startDate: _todayStart,
               endDate: _todayEnd,
@@ -137,7 +134,6 @@ class _TransactionsViewState extends State<TransactionsView> {
       ),
       body: Column(
         children: [
-          // لوحة سريعة لعرض ملخص قيود اليوم الحالي فقط
           BlocBuilder<TransactionCubit, TransactionState>(
             builder: (context, state) {
               if (state is TransactionLoaded) {
@@ -203,7 +199,6 @@ class _TransactionsViewState extends State<TransactionsView> {
             },
           ),
           const Divider(),
-          // قائمة القيود اليومية المسجلة
           Expanded(
             child: BlocBuilder<TransactionCubit, TransactionState>(
               builder: (context, state) {
@@ -221,7 +216,6 @@ class _TransactionsViewState extends State<TransactionsView> {
                     itemBuilder: (context, index) {
                       final tx = state.transactions[index];
 
-                      // جلب اسم التصنيف المرتبط برمجياً بأمان
                       String categoryName = 'غير مصنف';
                       if (categoryState is CategoryLoaded) {
                         final matchedCat = categoryState.categories.firstWhere(
@@ -236,58 +230,125 @@ class _TransactionsViewState extends State<TransactionsView> {
                         categoryName = matchedCat.name;
                       }
 
-                      return Dismissible(
-                        key: Key(tx.id),
-                        direction: DismissDirection.startToEnd,
-                        background: Container(
-                          color: Colors.red.shade700,
-                          alignment: Alignment.centerRight,
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          child: const Icon(Icons.delete, color: Colors.white),
-                        ),
-                        onDismissed: (direction) async {
-                          // مسح الحركة وعكس تأثيرها على الوعاء المالي المربوط وإعادة تحميل الشاشة الرئيسية
-                          await context
-                              .read<TransactionCubit>()
-                              .removeTransaction(
-                                tx.id,
-                                refreshStart: _todayStart,
-                                refreshEnd: _todayEnd,
-                              );
-                          if (context.mounted) {
-                            context.read<WalletCubit>().loadWallets();
-                          }
-                        },
-                        child: Card(
-                          child: ListTile(
-                            leading: Icon(
-                              tx.isExpense
-                                  ? Icons.arrow_downward
-                                  : Icons.arrow_upward,
-                              color: tx.isExpense ? Colors.red : Colors.green,
-                            ),
-                            title: Text(
-                              tx.note != null && tx.note!.isNotEmpty
-                                  ? tx.note!
-                                  : categoryName,
-                              textAlign: TextAlign.right,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
+                      // صياغة وعرض تاريخ ووقت الحركة بشكل واضح ومنظم أمام العين
+                      final timeString =
+                          "${tx.dateTime.hour.toString().padLeft(2, '0')}:${tx.dateTime.minute.toString().padLeft(2, '0')}";
+                      final dateString =
+                          "${tx.dateTime.year}-${tx.dateTime.month.toString().padLeft(2, '0')}-${tx.dateTime.day.toString().padLeft(2, '0')}";
+
+                      return Card(
+                        child: ListTile(
+                          leading: Icon(
+                            tx.isExpense
+                                ? Icons.arrow_downward
+                                : Icons.arrow_upward,
+                            color: tx.isExpense ? Colors.red : Colors.green,
+                          ),
+                          title: Text(
+                            tx.note != null && tx.note!.isNotEmpty
+                                ? tx.note!
+                                : categoryName,
+                            textAlign: TextAlign.right,
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                'التصنيف: $categoryName',
+                                textAlign: TextAlign.right,
                               ),
-                            ),
-                            subtitle: Text(
-                              'التصنيف: $categoryName',
-                              textAlign: TextAlign.right,
-                            ),
-                            trailing: Text(
-                              '${tx.amount.toStringAsFixed(2)} ج.م',
-                              style: TextStyle(
-                                color: tx.isExpense
-                                    ? Colors.red.shade700
-                                    : Colors.green.shade700,
-                                fontWeight: FontWeight.bold,
+                              const SizedBox(height: 2),
+                              Text(
+                                '$dateString | $timeString 📅',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.grey.shade600,
+                                  fontFamily: 'monospace',
+                                ),
                               ),
-                            ),
+                            ],
+                          ),
+                          // إدراج قائمة الخيارات الثلاث نقاط العمودية
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '${tx.amount.toStringAsFixed(2)} ج.م',
+                                style: TextStyle(
+                                  color: tx.isExpense
+                                      ? Colors.red.shade700
+                                      : Colors.green.shade700,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              PopupMenuButton<String>(
+                                icon: const Icon(Icons.more_vert),
+                                onSelected: (action) async {
+                                  if (action == 'edit') {
+                                    // الانتقال لواجهة الإدخال في وضع التعديل وتمرير معامل القيد الحالي
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (context) =>
+                                            AddTransactionScreen(
+                                              existingTransaction: tx,
+                                            ),
+                                      ),
+                                    ).then((_) {
+                                      context
+                                          .read<TransactionCubit>()
+                                          .loadTransactions(
+                                            startDate: _todayStart,
+                                            endDate: _todayEnd,
+                                          );
+                                      context.read<WalletCubit>().loadWallets();
+                                    });
+                                  } else if (action == 'delete') {
+                                    await context
+                                        .read<TransactionCubit>()
+                                        .removeTransaction(
+                                          tx.id,
+                                          refreshStart: _todayStart,
+                                          refreshEnd: _todayEnd,
+                                        );
+                                    if (context.mounted) {
+                                      context.read<WalletCubit>().loadWallets();
+                                    }
+                                  }
+                                },
+                                itemBuilder: (BuildContext context) => [
+                                  const PopupMenuItem(
+                                    value: 'edit',
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.end,
+                                      children: [
+                                        Text('تعديل الحركة المالية'),
+                                        SizedBox(width: 8),
+                                        Icon(Icons.edit, color: Colors.blue),
+                                      ],
+                                    ),
+                                  ),
+                                  const PopupMenuItem(
+                                    value: 'delete',
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.end,
+                                      children: [
+                                        Text(
+                                          'حذف وإرجاع للمحفظة',
+                                          style: TextStyle(color: Colors.red),
+                                        ),
+                                        SizedBox(width: 8),
+                                        Icon(
+                                          Icons.delete_forever,
+                                          color: Colors.red,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
                         ),
                       );

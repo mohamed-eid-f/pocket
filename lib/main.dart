@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import 'core/constants/app_constants.dart';
 import 'data/repository/category_repository.dart';
@@ -63,31 +64,37 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'ميزان المالي',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.indigo,
-          primary: Colors.indigo,
-          secondary: AppColors.emerald,
+    return ScreenUtilInit(
+      designSize: const Size(360, 690), // أبعاد الشاشة القياسية للتصميم
+      minTextAdapt: true,
+      splitScreenMode: true,
+
+      child: MaterialApp(
+        title: 'ميزان المالي',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          useMaterial3: true,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: Colors.indigo,
+            primary: Colors.indigo,
+            secondary: AppColors.emerald,
+          ),
+          scaffoldBackgroundColor: const Color(0xFFF8F9FA),
+          cardTheme: const CardThemeData(
+            elevation: 2,
+            margin: EdgeInsets.symmetric(vertical: 6, horizontal: 12),
+          ),
         ),
-        scaffoldBackgroundColor: const Color(0xFFF8F9FA),
-        cardTheme: const CardThemeData(
-          elevation: 2,
-          margin: EdgeInsets.symmetric(vertical: 6, horizontal: 12),
-        ),
+        home: const HomeScreen(),
+        // توجيه التطبيق بالكامل ليدعم اللغة العربية من اليمين إلى اليسار
+        locale: const Locale('ar', 'EG'),
+        supportedLocales: const [Locale('ar', 'EG')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
       ),
-      home: const HomeScreen(),
-      // توجيه التطبيق بالكامل ليدعم اللغة العربية من اليمين إلى اليسار
-      locale: const Locale('ar', 'EG'),
-      supportedLocales: const [Locale('ar', 'EG')],
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
     );
   }
 }

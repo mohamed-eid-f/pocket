@@ -30,73 +30,6 @@ class _TransactionsViewState extends State<TransactionsView> {
     );
   }
 
-  void _showAddCategoryDialog(BuildContext context) {
-    final nameController = TextEditingController();
-    bool isExpenseType = true;
-
-    showDialog(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setStateBuilder) => AlertDialog(
-          title: const Text(
-            'إضافة تصنيف مالي جديد',
-            textAlign: TextAlign.right,
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameController,
-                decoration: const InputDecoration(
-                  labelText: 'اسم التصنيف (مثل: طعام، إيجار، راتب)',
-                ),
-                textDirection: TextDirection.rtl,
-              ),
-              const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  ChoiceChip(
-                    label: const Text('مصروف (خرج منه)'),
-                    selected: isExpenseType,
-                    onSelected: (val) =>
-                        setStateBuilder(() => isExpenseType = true),
-                  ),
-                  ChoiceChip(
-                    label: const Text('إيراد (دخل ليه)'),
-                    selected: !isExpenseType,
-                    onSelected: (val) =>
-                        setStateBuilder(() => isExpenseType = false),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('إلغاء'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                final name = nameController.text.trim();
-                if (name.isNotEmpty) {
-                  context.read<CategoryCubit>().createCategory(
-                    name: name,
-                    iconPath: '',
-                    isExpense: isExpenseType,
-                  );
-                  Navigator.pop(dialogContext);
-                }
-              },
-              child: const Text('حفظ التصنيف'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final categoryState = context.watch<CategoryCubit>().state;
@@ -105,13 +38,6 @@ class _TransactionsViewState extends State<TransactionsView> {
       appBar: AppBar(
         title: const Text('دفتر القيود والعمليات اليومية'),
         centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.bookmarks_outlined),
-            tooltip: 'إضافة تصنيف جديد',
-            onPressed: () => _showAddCategoryDialog(context),
-          ),
-        ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () {
@@ -220,12 +146,7 @@ class _TransactionsViewState extends State<TransactionsView> {
                       if (categoryState is CategoryLoaded) {
                         final matchedCat = categoryState.categories.firstWhere(
                           (c) => c.id == tx.categoryId,
-                          orElse: () => CategoryModel(
-                            id: '',
-                            name: 'غير مصنف',
-                            iconPath: '',
-                            isExpense: true,
-                          ),
+                          orElse: () => CategoryModel(id: '', name: 'غير مصنف'),
                         );
                         categoryName = matchedCat.name;
                       }

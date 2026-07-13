@@ -1,4 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:pocket/core/constants/app_constants.dart';
 
 import '../../data/models/category_model.dart';
 import '../../data/repository/category_repository.dart';
@@ -38,18 +39,9 @@ class CategoryCubit extends Cubit<CategoryState> {
   }
 
   // إضافة تصنيف مالي جديد (مع تحديد هل هو للمصروفات أم الإيرادات)
-  Future<void> createCategory({
-    required String name,
-    required String iconPath,
-    required bool isExpense,
-  }) async {
+  Future<void> addCategory(String name) async {
     try {
-      final newCategory = CategoryModel(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        name: name,
-        iconPath: iconPath,
-        isExpense: isExpense,
-      );
+      final newCategory = CategoryModel(id: createId(), name: name.trim());
       await repository.addCategory(newCategory);
       loadCategories(); // تحديث الواجهة فوراً بالتصنيف الجديد
     } catch (e) {

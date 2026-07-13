@@ -1,4 +1,4 @@
-import 'package:hive/hive.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:pocket/core/constants/app_constants.dart';
 
 import '../models/category_model.dart';
@@ -12,7 +12,14 @@ class CategoryRepository {
     return _box.values.toList();
   }
 
+ 
   Future<void> addCategory(CategoryModel category) async {
+    List<CategoryModel> categories = _box.values.toList();
+    for (int i = 0; i < categories.length; i++) {
+      if (categories[i].name == category.name) {
+        return;
+      }
+    }
     await _box.put(category.id, category);
   }
 

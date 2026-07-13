@@ -1,10 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+// import 'package:flutter_screenutil/flutter_screenutil.dart';
+
+import '../../data/models/category_model.dart';
 import '../../data/models/transaction_model.dart';
 import '../../logic/cubit/category_cubit.dart';
 import '../../logic/cubit/transaction_cubit.dart';
 import '../../logic/cubit/wallet_cubit.dart';
+import '../widgets/custom_button.dart';
+import '../widgets/custom_text_form_field.dart';
+import '../widgets/horizontal_chips_widget.dart';
 
 class AddTransactionScreen extends StatefulWidget {
   final TransactionModel? existingTransaction; // معامل اختياري في حال كان تعديل
@@ -16,14 +22,15 @@ class AddTransactionScreen extends StatefulWidget {
 }
 
 class _AddTransactionScreenState extends State<AddTransactionScreen> {
-  final _amountController = TextEditingController();
-  final _noteController = TextEditingController();
+  final TextEditingController _amountController = TextEditingController();
+  final TextEditingController _noteController = TextEditingController();
+  TextEditingController categoryController = TextEditingController();
   String? _selectedWalletId;
   String? _selectedCategoryId;
   bool _isExpense = true;
   DateTime _selectedDateTime = DateTime.now(); // التاريخ والوقت المخزن للحركة
-
   bool get _isEditMode => widget.existingTransaction != null;
+  List<CategoryModel> categoriesList = [];
 
   @override
   void initState() {
@@ -43,6 +50,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   void dispose() {
     _amountController.dispose();
     _noteController.dispose();
+    categoryController.dispose();
     super.dispose();
   }
 
@@ -86,10 +94,15 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     }
   }
 
+  // دالة التعامل مع إضافة تصنيف جديد غير موجود بقاعدة البيانات
+
   @override
   Widget build(BuildContext context) {
     final walletState = context.watch<WalletCubit>().state;
     final categoryState = context.watch<CategoryCubit>().state;
+    if (categoryState is CategoryLoaded) {
+      List<CategoryModel> categoriesList = categoryState.categories;
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -165,24 +178,88 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                   onChanged: (val) => setState(() => _selectedWalletId = val),
                 ),
               const SizedBox(height: 20),
+
+              ElevatedButton(
+                onPressed: () {
+                  showDialog(
+                    context: context,
+                    builder: (context) => AlertDialog(
+                      title: Text("أضف تصنيف جديد"),
+                      content: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            CustomTextFormField(
+                              title: 'اسم التصنيف',
+                              controller: categoryController,
+                              icon: const Icon(Icons.category),
+                            ),
+                            // SizedBox(height: ),
+                          ],
+                        ),
+                      ),
+                      actions: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8.0,
+                            vertical: 4.0,
+                          ),
+                          child: Column(
+                            children: [
+                              // أزرار الحفظ والإلغاء
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: CustomButton(
+                                      title: 'إلغاء',
+                                      height:
+                                          32, // ارتفاع أقل ليكون مناسباً للديالوج
+                                      fill: false,
+                                      primaryColor: Colors.grey.shade600,
+                                      onPressed: () => Navigator.pop(context),
+                                    ),
+                                  ),
+                                  SizedBox(height: 8),
+                                  Expanded(
+                                    child: CustomButton(
+                                      title: 'حفظ',
+                                      height: 32, // ارتفاع أقل
+                                      primaryColor: const Color(0xFF0D47A1),
+                                      onPressed: () {
+                                        if (categoryController
+                                            .text
+                                            .isNotEmpty) {
+                                          context
+                                              .read<CategoryCubit>()
+                                              .addCategory(
+                                                categoryController.text,
+                                              );
+                                          Navigator.pop(context);
+                                        }
+                                      },
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+                child: Text("اضف تصنيف جديد"),
+              ),
               if (categoryState is CategoryLoaded)
-                DropdownButtonFormField<String>(
-                  decoration: const InputDecoration(
-                    labelText: 'اختر تصنيف المعاملة',
-                    border: OutlineInputBorder(),
-                  ),
-                  initialValue: _selectedCategoryId,
-                  items: categoryState.categories
-                      .where((c) => c.isExpense == _isExpense)
-                      .map((c) {
-                        return DropdownMenuItem(
-                          value: c.id,
-                          child: Text(c.name, textAlign: TextAlign.right),
-                        );
-                      })
-                      .toList(),
-                  onChanged: (val) => setState(() => _selectedCategoryId = val),
+                HorizontalChipsWidget(
+                  items: categoryState.categories,
+                  onSelected: (selectedCategory) {
+                    _selectedCategoryId = selectedCategory;
+                    print("العنصر المحدد هو: $selectedCategory");
+                    // هنا يمكنك تصفية البيانات الأخرى بناءً على القسم المختار
+                  },
                 ),
+
               const SizedBox(height: 20),
 
               // لوحة اختيار وتغيير التاريخ والوقت التفصيلية
@@ -242,36 +319,53 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               ElevatedButton(
                 onPressed: () async {
                   final amount = double.tryParse(_amountController.text) ?? 0.0;
-                  if (amount > 0 &&
-                      _selectedWalletId != null &&
-                      _selectedCategoryId != null) {
-                    if (_isEditMode) {
-                      // في وضع التعديل يتم ترحيل الفروقات وحفظ التعديلات
-                      await context.read<TransactionCubit>().updateTransaction(
-                        transactionId: widget.existingTransaction!.id,
-                        walletId: _selectedWalletId!,
-                        categoryId: _selectedCategoryId!,
-                        amount: amount,
-                        isExpense: _isExpense,
-                        note: _noteController.text.trim(),
-                        selectedDateTime: _selectedDateTime,
-                      );
-                    } else {
-                      // قيد مالي جديد تماماً
-                      await context.read<TransactionCubit>().txAddTransaction(
-                        walletId: _selectedWalletId!,
-                        categoryId: _selectedCategoryId!,
-                        amount: amount,
-                        isExpense: _isExpense,
-                        note: _noteController.text.trim(),
-                        selectedDateTime: _selectedDateTime,
-                      );
-                    }
 
-                    if (context.mounted) {
-                      context.read<WalletCubit>().loadWallets();
-                      Navigator.pop(context);
-                    }
+                  // فحص أسباب عدم تفعيل الزر في الكونسول لتسهيل التتبع
+                  if (amount <= 0 ||
+                      _selectedWalletId == null ||
+                      _selectedCategoryId == null) {
+                    print(
+                      '--- لم يتم الحفظ بسبب عدم اكتمال البيانات التالية ---',
+                    );
+                    print('المبلغ: $amount (يجب أن يكون أكبر من 0)');
+                    print('الوعاء المالي (Wallet ID): $_selectedWalletId');
+
+                    print('التصنيف (Category ID): $_selectedCategoryId');
+
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'الرجاء التأكد من إدخال المبلغ واختيار الوعاء والتصنيف المالي',
+                        ),
+                      ),
+                    );
+                    return;
+                  }
+
+                  if (_isEditMode) {
+                    await context.read<TransactionCubit>().updateTransaction(
+                      transactionId: widget.existingTransaction!.id,
+                      walletId: _selectedWalletId!,
+                      categoryId: _selectedCategoryId!,
+                      amount: amount,
+                      isExpense: _isExpense,
+                      note: _noteController.text.trim(),
+                      selectedDateTime: _selectedDateTime,
+                    );
+                  } else {
+                    await context.read<TransactionCubit>().txAddTransaction(
+                      walletId: _selectedWalletId!,
+                      categoryId: _selectedCategoryId!,
+                      amount: amount,
+                      isExpense: _isExpense,
+                      note: _noteController.text.trim(),
+                      selectedDateTime: _selectedDateTime,
+                    );
+                  }
+
+                  if (context.mounted) {
+                    context.read<WalletCubit>().loadWallets();
+                    Navigator.pop(context);
                   }
                 },
                 style: ElevatedButton.styleFrom(

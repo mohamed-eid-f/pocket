@@ -1,8 +1,23 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:intl/intl.dart'; // تأكد من عمل import لحزمة intl لتنسيق التواريخ
 
 import '../../data/models/transaction_model.dart';
 import '../../data/repository/transaction_repository.dart';
 import '../../data/repository/wallet_repository.dart';
+
+// كائن يمثل سطر التقرير المالي المجمع
+class ReportRowModel {
+  final String title;
+  final double income;
+  final double expense;
+  double get net => income - expense;
+
+  ReportRowModel({
+    required this.title,
+    required this.income,
+    required this.expense,
+  });
+}
 
 abstract class TransactionState {}
 
@@ -28,6 +43,78 @@ class TransactionCubit extends Cubit<TransactionState> {
 
   TransactionCubit(this.repository, this.walletRepository)
     : super(TransactionInitial());
+
+  // ... داخل الكلاس SavingPotCubit أو TransactionCubit حسب المكان الذي تدير منه المعاملات:
+
+  // أضف هذه الدالة داخل كلاس الـ Cubit الخاص بك
+  List<ReportRowModel> generateAdvancedReport({
+    required List<dynamic> allTransactions,
+    required String periodType, // 'day', 'week', 'month', 'custom'
+    DateTime? customStartDate,
+    DateTime? customEndDate,
+  }) {
+    Map<String, List<dynamic>> groupedTransactions = {};
+
+    for (var tx in allTransactions) {
+      final DateTime txDate = tx.dateTime; // استخدام dateTime الخاص بالموديل
+
+      if (periodType == 'day') {
+        String key = DateFormat('yyyy-MM-dd').format(txDate);
+        groupedTransactions.putIfAbsent(key, () => []).add(tx);
+      } else if (periodType == 'week') {
+        // ضبط الأسبوع الصارم (من السبت إلى الجمعة)
+        int daysSinceSaturday = (txDate.weekday - DateTime.saturday) % 7;
+        DateTime saturdayDate = txDate.subtract(
+          Duration(days: daysSinceSaturday),
+        );
+        DateTime fridayDate = saturdayDate.add(const Duration(days: 6));
+
+        String key =
+            "من السبت ${DateFormat('yyyy-MM-dd').format(saturdayDate)} إلى الجمعة ${DateFormat('yyyy-MM-dd').format(fridayDate)}";
+        groupedTransactions.putIfAbsent(key, () => []).add(tx);
+      } else if (periodType == 'month') {
+        String key = DateFormat('yyyy - MMMM', 'ar').format(txDate);
+        groupedTransactions.putIfAbsent(key, () => []).add(tx);
+      } else if (periodType == 'custom' &&
+          customStartDate != null &&
+          customEndDate != null) {
+        if (txDate.isAfter(customStartDate.subtract(const Duration(days: 1))) &&
+            txDate.isBefore(customEndDate.add(const Duration(days: 1)))) {
+          String key =
+              "من ${DateFormat('yyyy-MM-dd').format(customStartDate)} إلى ${DateFormat('yyyy-MM-dd').format(customEndDate)}";
+          groupedTransactions.putIfAbsent(key, () => []).add(tx);
+        }
+      }
+    }
+
+    List<ReportRowModel> reportRows = [];
+
+    groupedTransactions.forEach((periodTitle, txList) {
+      double totalIncome = 0.0;
+      double totalExpense = 0.0;
+
+      for (var tx in txList) {
+        if (tx.isExpense == false) {
+          // إذا لم يكن مصروفاً فهو إيراد/دخل
+          totalIncome += tx.amount;
+        } else {
+          totalExpense += tx.amount;
+        }
+      }
+
+      reportRows.add(
+        ReportRowModel(
+          title: periodTitle,
+          income: totalIncome,
+          expense: totalExpense,
+        ),
+      );
+    });
+
+    // ترتيب التواريخ تنازلياً (الأحدث فوق)
+    reportRows.sort((a, b) => b.title.compareTo(a.title));
+    return reportRows;
+  }
 
   void loadTransactions({
     required DateTime startDate,

@@ -15,19 +15,21 @@ class FinancialReportsView extends StatefulWidget {
 
 class _FinancialReportsViewState extends State<FinancialReportsView> {
   // الافتراضي هو عرض تقرير الشهر الحالي من يوم 1 حتى اليوم
-  DateTime _startDate = DateTime(
-    DateTime.now().year,
-    DateTime.now().month,
-    1,
-    0,
-    0,
-    0,
-  );
-  DateTime _endDate = DateTime.now();
+  late DateTime _startDate;
+  late DateTime _endDate;
 
   @override
   void initState() {
     super.initState();
+    _startDate = DateTime(
+      DateTime.now().year,
+      DateTime.now().month,
+      1,
+      0,
+      0,
+      0,
+    );
+    _endDate = DateTime.now();
     _fetchFilteredData();
   }
 
@@ -38,22 +40,33 @@ class _FinancialReportsViewState extends State<FinancialReportsView> {
     );
   }
 
-  // دالة الفلترة السريعة للمدد الزمنية الثابتة
+  // 🎯 تعديل دالة الفلترة السريعة لإرسال التواريخ الصحيحة فوراً
   void _applyQuickPeriod(String periodType) {
     final now = DateTime.now();
+    DateTime computedStart = _startDate;
+    DateTime computedEnd = now;
+
+    if (periodType == 'day') {
+      computedStart = DateTime(now.year, now.month, now.day, 0, 0, 0);
+      computedEnd = DateTime(now.year, now.month, now.day, 23, 59, 59);
+    } else if (periodType == 'week') {
+      computedStart = now.subtract(const Duration(days: 7));
+      computedEnd = now;
+    } else if (periodType == 'month') {
+      computedStart = DateTime(now.year, now.month, 1, 0, 0, 0);
+      computedEnd = now;
+    }
+
     setState(() {
-      if (periodType == 'day') {
-        _startDate = DateTime(now.year, now.month, now.day, 0, 0, 0);
-        _endDate = DateTime(now.year, now.month, now.day, 23, 59, 59);
-      } else if (periodType == 'week') {
-        _startDate = now.subtract(const Duration(days: 7));
-        _endDate = now;
-      } else if (periodType == 'month') {
-        _startDate = DateTime(now.year, now.month, 1, 0, 0, 0);
-        _endDate = now;
-      }
+      _startDate = computedStart;
+      _endDate = computedEnd;
     });
-    _fetchFilteredData();
+
+    // جلب البيانات بالتواريخ المحسوبة الجديدة فوراً
+    context.read<TransactionCubit>().loadTransactions(
+      startDate: computedStart,
+      endDate: computedEnd,
+    );
   }
 
   // دالة فتح ميكانيكية اختيار تاريخ حر ومخصص بالكامل (من وإلى)
@@ -65,25 +78,32 @@ class _FinancialReportsViewState extends State<FinancialReportsView> {
       initialDateRange: DateTimeRange(start: _startDate, end: _endDate),
     );
     if (pickedRange != null) {
+      final computedStart = DateTime(
+        pickedRange.start.year,
+        pickedRange.start.month,
+        pickedRange.start.day,
+        0,
+        0,
+        0,
+      );
+      final computedEnd = DateTime(
+        pickedRange.end.year,
+        pickedRange.end.month,
+        pickedRange.end.day,
+        23,
+        59,
+        59,
+      );
+
       setState(() {
-        _startDate = DateTime(
-          pickedRange.start.year,
-          pickedRange.start.month,
-          pickedRange.start.day,
-          0,
-          0,
-          0,
-        );
-        _endDate = DateTime(
-          pickedRange.end.year,
-          pickedRange.end.month,
-          pickedRange.end.day,
-          23,
-          59,
-          59,
-        );
+        _startDate = computedStart;
+        _endDate = computedEnd;
       });
-      _fetchFilteredData();
+
+      context.read<TransactionCubit>().loadTransactions(
+        startDate: computedStart,
+        endDate: computedEnd,
+      );
     }
   }
 
@@ -172,12 +192,7 @@ class _FinancialReportsViewState extends State<FinancialReportsView> {
                     for (var tx in state.transactions) {
                       final matchedCat = categoryState.categories.firstWhere(
                         (c) => c.id == tx.categoryId,
-                        orElse: () => CategoryModel(
-                          id: '',
-                          name: 'غير مصنف',
-                          iconPath: '',
-                          isExpense: true,
-                        ),
+                        orElse: () => CategoryModel(id: '', name: 'غير مصنف'),
                       );
                       categorySums[matchedCat.name] =
                           (categorySums[matchedCat.name] ?? 0.0) + tx.amount;
@@ -198,21 +213,26 @@ class _FinancialReportsViewState extends State<FinancialReportsView> {
                   ];
 
                   categorySums.forEach((categoryName, totalAmount) {
-                    chartSections.add(
-                      PieChartSectionData(
-                        value: totalAmount,
-                        title:
-                            '$categoryName\n${totalAmount.toStringAsFixed(0)} ج.م',
-                        color: colorPalette[colorPointer % colorPalette.length],
-                        radius: 65,
-                        titleStyle: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
+                    // حماية: إذا كانت قيمة المعاملات بالسالب، نحولها للموجب للرسم البياني فقط
+                    final displayAmount = totalAmount.abs();
+                    if (displayAmount > 0) {
+                      chartSections.add(
+                        PieChartSectionData(
+                          value: displayAmount,
+                          title:
+                              '$categoryName\n${displayAmount.toStringAsFixed(0)} ج.م',
+                          color:
+                              colorPalette[colorPointer % colorPalette.length],
+                          radius: 65,
+                          titleStyle: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
-                      ),
-                    );
-                    colorPointer++;
+                      );
+                      colorPointer++;
+                    }
                   });
 
                   return SingleChildScrollView(
@@ -240,16 +260,26 @@ class _FinancialReportsViewState extends State<FinancialReportsView> {
                         const SizedBox(height: 16),
 
                         // حاوية الرسم البياني التفاعلي
-                        SizedBox(
-                          height: 200,
-                          child: PieChart(
-                            PieChartData(
-                              sections: chartSections,
-                              centerSpaceRadius: 45,
-                              sectionsSpace: 2,
+                        if (chartSections.isNotEmpty)
+                          SizedBox(
+                            height: 200,
+                            child: PieChart(
+                              PieChartData(
+                                sections: chartSections,
+                                centerSpaceRadius: 45,
+                                sectionsSpace: 2,
+                              ),
+                            ),
+                          )
+                        else
+                          const SizedBox(
+                            height: 100,
+                            child: Center(
+                              child: Text(
+                                'لا توجد مصاريف أو إيرادات للرسم البياني.',
+                              ),
                             ),
                           ),
-                        ),
                         const SizedBox(height: 24),
 
                         const Text(

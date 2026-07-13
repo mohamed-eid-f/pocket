@@ -437,19 +437,19 @@ class WalletsMirrorView extends StatelessWidget {
                                             ],
                                           ),
                                           // زر مسح الوعاء المالي الجديد مدمج به الحماية الذكية لقيد الصناديق
-                                          IconButton(
-                                            icon: const Icon(
-                                              Icons.delete_outline,
-                                              color: Colors.red,
-                                            ),
-                                            onPressed: () =>
-                                                _handleDeleteWalletClick(
-                                                  context,
-                                                  wallet,
-                                                  state.wallets,
-                                                  state.activePots,
-                                                ),
-                                          ),
+                                          // IconButton(
+                                          //   icon: const Icon(
+                                          //     Icons.delete_outline,
+                                          //     color: Colors.red,
+                                          //   ),
+                                          //   onPressed: () =>
+                                          //       _handleDeleteWalletClick(
+                                          //         context,
+                                          //         wallet,
+                                          //         state.wallets,
+                                          //         state.activePots,
+                                          //       ),
+                                          // ),
                                         ],
                                       ),
                                       const Divider(height: 10),

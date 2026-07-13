@@ -21,6 +21,19 @@ class TransactionRepository {
     }).toList();
   }
 
+  double getCostPercent({required String categoryId}) {
+    double totalCost = 0;
+    double categoryCost = 0;
+    for (int i = 0; i < getAllTransactions().length; i++) {
+      totalCost += getAllTransactions()[i].amount;
+      if (getAllTransactions()[i].categoryId == categoryId) {
+        categoryCost += getAllTransactions()[i].amount;
+      }
+    }
+    if (totalCost == 0) return 0.0;
+    return categoryCost / totalCost;
+  }
+
   Future<void> addTransaction(TransactionModel transaction) async {
     await _box.put(transaction.id, transaction);
   }

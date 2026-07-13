@@ -18,7 +18,13 @@ class HiveInitializer {
 
     // فتح الـ Boxes وتسميتها برمجياً
     await Hive.openBox<WalletModel>(HiveBoxes.walletBox);
-    await Hive.openBox<CategoryModel>(HiveBoxes.categoryBox);
+    await Hive.openBox<CategoryModel>(
+      HiveBoxes.categoryBox,
+      compactionStrategy: (entries, deletedEntries) {
+        // 🎯 إذا تجاوزت العمليات المحذوفة أو المعدلة 20 عملية، قم بضغط الملف وتأمينه فوراً
+        return deletedEntries > 20;
+      },
+    );
     await Hive.openBox<TransactionModel>(HiveBoxes.transactionBox);
     await Hive.openBox<SavingPotModel>(HiveBoxes.savingBox);
   }
